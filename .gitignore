@@ -1,3 +1,4 @@
 .idea
-data
-strats
+.env
+data/
+strats/

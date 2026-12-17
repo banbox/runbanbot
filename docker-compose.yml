@@ -1,26 +1,60 @@
-# Banbot 本地快速运行的 Docker Compose 配置
-# 使用同目录下的 `.env` 文件进行参数化，便于按需快速调整
-# 启动：`docker compose up -d`，状态：`docker compose ps`，日志：`docker compose logs -f`
+# runbanbot: banbot Web UI + QuestDB in Docker, meant to be driven by an AI agent (see AGENTS.md).
+# Everything that must survive lives on the host and is bind-mounted:
+#   ./strats  strategy project (source of truth; compiled into ./data/bin/bot at every start)
+#   ./data    config, backtest output, compiled binary, QuestDB files (./data/qdbdata)
+# Create .env first: `bash scripts/init.sh`
+
+name: runbanbot
 
 services:
+  questdb:
+    image: questdb/questdb:9.3.2 # keep equal to the version banbot expects
+    container_name: banbot-questdb
+    volumes:
+      - "./data/qdbdata:/var/lib/questdb"
+    restart: unless-stopped
+
   banbot:
-    # Banbot 主服务，提供 Web UI 与策略执行（内置 QuestDB 时序数据库）
-    image: banbot/banbot:${BANBOT_TAG}
-    # platform: linux/amd64  # 如果是arm架构CPU，需取消注释此行，否则会错误：no matching manifest for linux/arm64
-    container_name: ${BANBOT_NAME}
+    image: banbot/banbot:${BANBOT_TAG:-latest}
+    platform: ${BANBOT_PLATFORM:-linux/amd64}
+    container_name: banbot
+    depends_on:
+      - questdb
     ports:
-      - "${BANBOT_PORT}:8000" # 映射 Web UI（容器 8000）到宿主机端口
+      - "${BANBOT_BIND:-127.0.0.1}:${BANBOT_PORT:-8000}:8000"
     extra_hosts:
       - "host.docker.internal:host-gateway"
+    environment:
+      BanDataDir: /ban/data
+      BanStratDir: /ban/strats
+      GOPROXY: ${GOPROXY:-https://proxy.golang.org,direct}
+      QDB_HOST: questdb
+    volumes:
+      - "./strats:/ban/strats"
+      - "./data:/ban/data"
+      - "./scripts/entrypoint.sh:/runbanbot/entrypoint.sh:ro"
+      - "go-mod:/go/pkg/mod" # caches only: losing them costs build time, never data
+      - "go-build:/root/.cache/go-build"
+    entrypoint: ["bash", "/runbanbot/entrypoint.sh"]
     command:
-      - -host
+      - web
+      - --host
       - 0.0.0.0
-      - -config-data
+      - --datadir
+      - /ban/data
+      - --password
+      - ${BANBOT_PASSWORD:?BANBOT_PASSWORD is empty: run `bash scripts/init.sh`}
+      - --config-data
       - |
+        database:
+          db_type: questdb
+          url: postgresql://admin:quest@questdb:8812/qdb?sslmode=disable
+          auto_create: true
         exchange:
           binance:
-            proxy: ${BANBOT_PROXY}
-    volumes:
-      - "${BANBOT_STRAT_DIR}:/ban/strats" # 挂载策略代码目录   #对应变量https://docs.banbot.site/zh-CN/guide/quick_local网址的Step 3. 配置环境变量 BanStratDir的值
-      - "${BANBOT_DATA_DIR}:/ban/data"   # 挂载数据输出与缓存目录  #对应变量https://docs.banbot.site/zh-CN/guide/quick_local网址的Step 3. 配置环境变量 BanDataDir的值
-    restart: unless-stopped # 自动重启，除非手动停止
+            proxy: ${BANBOT_PROXY:-no}
+    restart: unless-stopped
+
+volumes:
+  go-mod:
+  go-build:

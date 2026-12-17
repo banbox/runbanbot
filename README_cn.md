@@ -1,60 +1,32 @@
 # RunBanBot
 [English](./README.md)
 
-使用docker/podman启动banbot：
-```shell
-git clone https://github.com/banbox/runbanbot.git
-```
-访问币安api需要设置VPN代理，您可进入`runbanbot`中编辑`.env`文件，修改`BANBOT_PROXY`值为您的本地VPN代理，如：`http://host.docker.internal:7897`
+用 Docker 运行 [banbot](https://github.com/banbox/banbot)，并通过 AI 智能体（Claude Code、Codex、Cursor 等）操作。你只需描述想做什么，启动、配置、升级和使用都由智能体完成。
 
-> 上面的`host.docker.internal`即在docker容器内访问宿主机的地址，您也可执行`ipconfig`查看局域网ip替换。  
-> 注意，您还需要在VPN代理软件中设置允许来自局域网的连接。
+## 启动
 
-然后执行下面命令启动即可：
-```shell
-cd runbanbot
-docker compose up -d
-```
+需要安装 [Docker](https://docs.docker.com/desktop/)（或 podman + compose v2），以及一个能执行命令的 AI 智能体。在一个空文件夹中打开智能体，对它说：
 
-然后浏览器端打开[localhost:8000](http://localhost:8000/zh-CN/)即可访问。
+> 克隆 `git@github.com:banbox/runbanbot.git`（或 `https://github.com/banbox/runbanbot.git`），阅读其中的 `AGENTS.md`，帮我启动 banbot，然后连接上去，给我演示它能做什么。
 
-> 容器内已自动配置`BanDataDir`和`BanStratDir`环境变量，您在执行文档相关命令时无需再次配置
-> 数据库使用内置的 QuestDB，无需额外启动数据库服务
+智能体会按 [AGENTS.md](./AGENTS.md) 生成带随机密码的 `.env`、启动服务、通过 MCP 连接并做只读演示。之后直接用自然语言提需求：“回测 ma:demo 在 BTC 近半年的表现”“帮我写一个突破策略”“升级 banbot”。
 
-## 下一步？
+也可手动启动：`bash scripts/init.sh && docker compose up -d`，浏览器打开 [localhost:8000](http://localhost:8000/zh-CN/)（用户名 `banbot`，密码见 `.env`）。
 
-[banbot入门到进阶](https://www.bilibili.com/video/BV1b72CBXEQu/)
+## 数据存放位置
 
-* **回测已有策略**：[文档](https://docs.banbot.site/zh-CN/guide/backtest)
-* **添加新策略**：[文档](https://docs.banbot.site/zh-CN/guide/strat_custom)
-* **实时运行**：[文档](https://docs.banbot.site/zh-CN/guide/live_trading)
-* **高级自定义**：如果您想进行更高级研究，如使用banbot获取一些品种同一时段K线，计算其相关性等，您可下载[banbot](https://github.com/banbox/banbot)源代码，在AI IDE中打开，附加[doc/help.md](https://docs.banbot.site/zh-CN/guide/live_trading)作为知识库，让AI帮你完成所需代码
+| 宿主机路径 | 内容 |
+|---|---|
+| `./strats` | 你的策略工程，可随意修改；`docker compose restart banbot` 会重新编译。 |
+| `./data` | 配置、回测输出、编译产物、QuestDB 数据。 |
+| `.env` | Web 密码、端口、代理，已加入 git 忽略。 |
 
-## 常见问题
+两个目录都挂载自宿主机，重建或升级容器不会丢失策略和数据；缺少挂载时容器会拒绝启动。备份：停止服务后复制 `strats/` 和 `data/`。
 
-#### 如何升级banbot?
-**法一：更新`strats`代码升级：**
-```shell
-git pull origin main
-go mod tidy
-go build -o bot
-docker compose up -d banbot
-```
-**法二：更新`go.mod`升级：**
-```shell
-go get -u github.com/banbox/banbot
-go mod tidy
-go build -o bot
-docker compose up -d banbot
-```
+## 说明
 
-#### Command 'docker' not found, but can be installed with
-您本地未安装docker，您可选择安装docker或podman其一
-* [docker](https://docs.docker.com/desktop/)
-* [podman](https://podman.io/docs/installation)
-
-> podman安装完成后，您需要[配置registries.conf](https://podman.io/docs/installation#registriesconf)默认使用docker hub镜像，否则拉取镜像时会失败  
-> docker安装自带`docker compose`；如果使用poaman，您需要额外安装`docker-compose-v2`，可问AI：如何基于podman socket使用docker compose？
-
-#### no matching manifest for linux/arm64/v8 in the manifest list entries
-您电脑CPU架构是arm，需要修改`docker-compose.yml`对第30行取消注释，指定`platform: linux/amd64`
+- Web UI 只监听宿主机 `127.0.0.1:8000`，并启用 Basic Auth。
+- QuestDB 是独立服务；Web UI 与 MCP 桥（`docker exec`，见 `.mcp.json`）共用它。
+- 中国大陆：在 `.env` 中设置 `BANBOT_PROXY` 和 `GOPROXY=https://goproxy.cn,direct`。
+- 默认不配置实盘；需要时让智能体按 banbot 的上线检查清单操作。
+- 文档：<https://docs.banbot.site/zh-CN/guide/start>；源码：[banbot](https://github.com/banbox/banbot)、[banstrats](https://github.com/banbox/banstrats)。

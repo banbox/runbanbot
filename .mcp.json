@@ -1,0 +1,8 @@
+{
+  "mcpServers": {
+    "banbot-research": {
+      "command": "docker",
+      "args": ["exec", "-i", "banbot", "/ban/data/bin/bot", "mcp", "--datadir", "/ban/data", "--project-dir", "/ban/strats", "--mcp-write"]
+    }
+  }
+}

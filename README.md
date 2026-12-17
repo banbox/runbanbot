@@ -1,63 +1,32 @@
 # RunBanBot
 [中文](./README_cn.md)
 
-Use docker/podman to start banbot:
-```shell
-git clone https://github.com/banbox/runbanbot.git
-```
-To access the Binance API, you need to set a VPN proxy. You can enter the `runbanbot` directory and edit the `.env` file, changing the value of `BANBOT_PROXY` to your local VPN proxy, for example: `http://host.docker.internal:7897`
+Run [banbot](https://github.com/banbox/banbot) in Docker and operate it through an AI agent (Claude Code, Codex, Cursor, ...). You describe what you want; the agent starts, configures, upgrades and uses banbot.
 
-> The `host.docker.internal` above is the address used by a Docker container to access the host machine. You may also run `ipconfig` to check your LAN IP and replace it.  
-> Note that you also need to enable "allow connections from the LAN" (or similar) in your VPN/proxy software.
+## Start
 
-Then execute the following command to start:
-```shell
-cd runbanbot
-docker compose up -d
-```
+You need [Docker](https://docs.docker.com/desktop/) (or podman with compose v2) and an AI agent that can run commands. Open your agent in an empty folder and say:
 
-Then open [localhost:8000](http://localhost:8000/en-US/) in your browser to access it.
+> Clone `git@github.com:banbox/runbanbot.git` (or `https://github.com/banbox/runbanbot.git`), read its `AGENTS.md`, and start banbot for me. Then connect to it and show me what it can do.
 
-> The `BanDataDir` and `BanStratDir` environment variables are already configured within the container, so you do not need to configure them again when executing commands related to the documentation.
-> The database uses the built-in QuestDB, no need to start a separate database service.
+The agent follows [AGENTS.md](./AGENTS.md): creates `.env` with a random password, starts the stack, connects over MCP and demonstrates read-only features. Then ask for things in plain words: "backtest ma:demo on BTC for the last six months", "write me a breakout strategy", "upgrade banbot".
 
-## What's next?
+Manual start, if you prefer: `bash scripts/init.sh && docker compose up -d`, then open [localhost:8000](http://localhost:8000/en-US/) (user `banbot`, password in `.env`).
 
-[Banbot: From Beginner to Advanced](https://www.bilibili.com/video/BV1b72CBXEQu/)
+## What is stored where
 
-* **Backtest existing strategies**: [Documentation](https://docs.banbot.site/en-US/guide/backtest)
-* **Add new strategies**: [Documentation](https://docs.banbot.site/en-US/guide/strat_custom)
-* **Live trading**: [Documentation](https://docs.banbot.site/en-US/guide/live_trading)
-* **Advanced customization**: If you want to perform more advanced research, such as using banbot to obtain K-lines of multiple assets during the same period and calculate their correlation, you can download the [banbot](https://github.com/banbox/banbot) source code, open it in an AI IDE, attach [doc/help.md](https://docs.banbot.site/en-US/guide/live_trading) as a knowledge base, and let AI help you write the required code.
+| Host path | Content |
+|---|---|
+| `./strats` | Your strategy project. Edit freely; `docker compose restart banbot` recompiles it. |
+| `./data` | Config, backtest output, compiled binary, QuestDB data. |
+| `.env` | Web password, port, proxy. Git-ignored. |
 
-## FAQ
+Both folders are bind-mounted, so re-creating or upgrading the container never loses strategies or data. The container refuses to start if a mount is missing. Back up by copying `strats/` and `data/` while the stack is stopped.
 
-#### How to upgrade banbot?
-**Method 1: Upgrade by updating `strats` code:**
-```shell
-git pull origin main
-go mod tidy
-go build -o bot
-docker compose up -d banbot
-```
-**Method 2: Upgrade by updating `go.mod`:**
-```shell
-go get -u github.com/banbox/banbot
-go mod tidy
-go build -o bot
-docker compose up -d banbot
-```
+## Notes
 
-#### Command 'docker' not found, but can be installed with
-
-Docker is not installed on your machine. You may install either docker or podman:
-
-* [docker](https://docs.docker.com/desktop/)
-* [podman](https://podman.io/docs/installation)
-
-> After installing podman, you need to [configure registries.conf](https://podman.io/docs/installation#registriesconf) to use Docker Hub by default; otherwise, image pulling will fail.
-> Docker installation includes `docker compose`; if you use podman, you need to install `docker-compose-v2` separately. You may ask AI: How to use docker compose based on podman socket?
-
-#### no matching manifest for linux/arm64/v8 in the manifest list entries
-
-Your computer's CPU architecture is ARM. You need to modify `docker-compose.yml` and uncomment line 30, specifying `platform: linux/amd64`.
+- Web UI listens on `127.0.0.1:8000` only, with Basic Auth.
+- QuestDB runs as its own service; the Web UI and the MCP bridge (`docker exec`, see `.mcp.json`) share it.
+- Mainland China: set `BANBOT_PROXY` and `GOPROXY=https://goproxy.cn,direct` in `.env`.
+- Live trading is not set up here by default; ask the agent, it will follow banbot's go-live checklist.
+- Docs: <https://docs.banbot.site/en-US/guide/start>; source: [banbot](https://github.com/banbox/banbot), [banstrats](https://github.com/banbox/banstrats).
